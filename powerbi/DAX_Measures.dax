@@ -1,0 +1,176 @@
+// DAX measures for the HR Analytics Power BI model
+// Table: employees (imported from dataset/cleaned_hr_data.csv)
+
+// --- Headcount & Attrition ---
+
+Total Employees =
+COUNTROWS ( employees )
+
+Active Employees =
+CALCULATE (
+    [Total Employees],
+    employees[Employment_Status] = "Active"
+)
+
+Total Exits =
+CALCULATE (
+    [Total Employees],
+    employees[Employment_Status] = "Exited"
+)
+
+Attrition Rate =
+DIVIDE ( [Total Exits], [Total Employees], 0 )
+
+Retention Rate =
+1 - [Attrition Rate]
+
+Department-wise Employee Count =
+CALCULATE (
+    [Total Employees],
+    ALLEXCEPT ( employees, employees[Department] )
+)
+
+Workforce Share % =
+VAR CurrentDeptCount = [Total Employees]
+VAR AllEmployees =
+    CALCULATE (
+        [Total Employees],
+        ALL ( employees[Department] )
+    )
+RETURN
+    DIVIDE ( CurrentDeptCount, AllEmployees, 0 )
+
+
+// --- Compensation ---
+
+Total Payroll Spend =
+SUM ( employees[Salary] )
+
+Average Salary =
+AVERAGE ( employees[Salary] )
+
+Average Salary (LPA) =
+AVERAGE ( employees[Salary_LPA] )
+
+Maximum Salary =
+MAX ( employees[Salary] )
+
+Minimum Salary =
+MIN ( employees[Salary] )
+
+Salary Spread =
+[Maximum Salary] - [Minimum Salary]
+
+Department Average Salary =
+CALCULATE (
+    [Average Salary],
+    ALLEXCEPT ( employees, employees[Department] )
+)
+
+Employees Above Dept Avg =
+SUMX (
+    employees,
+    VAR DeptAvg =
+        CALCULATE (
+            AVERAGE ( employees[Salary] ),
+            ALLEXCEPT ( employees, employees[Department] )
+        )
+    RETURN
+        IF ( employees[Salary] > DeptAvg, 1, 0 )
+)
+
+
+// --- Salary Bands ---
+
+Salary Band Employee Count =
+[Total Employees]
+
+Salary Band Distribution % =
+VAR BandCount = [Total Employees]
+VAR TotalInContext =
+    CALCULATE (
+        [Total Employees],
+        ALL ( employees[Salary_Band] )
+    )
+RETURN
+    DIVIDE ( BandCount, TotalInContext, 0 )
+
+
+// --- Experience & Tenure ---
+
+Average Experience =
+AVERAGE ( employees[Experience_Years] )
+
+Average Tenure =
+AVERAGE ( employees[Tenure_Years] )
+
+
+// --- Hiring Trends & YoY Growth ---
+
+Total Hires =
+COUNT ( employees[Employee_ID] )
+
+Previous Year Hires =
+CALCULATE (
+    [Total Hires],
+    DATEADD ( Dim_Calendar[Date], -1, YEAR )
+)
+
+// Works directly with employees[Joining_Year] when slicing without Dim_Calendar
+Previous Year Hires (Year Column) =
+VAR CurrentYr = MAX ( employees[Joining_Year] )
+RETURN
+    CALCULATE (
+        [Total Hires],
+        REMOVEFILTERS ( employees[Joining_Year] ),
+        employees[Joining_Year] = CurrentYr - 1
+    )
+
+Year-over-Year Hiring Growth =
+VAR CurrentHires = [Total Hires]
+VAR PrevHires = [Previous Year Hires (Year Column)]
+RETURN
+    IF (
+        NOT ISBLANK ( PrevHires ) && PrevHires > 0,
+        DIVIDE ( CurrentHires - PrevHires, PrevHires, 0 ),
+        BLANK ()
+    )
+
+
+// --- Rankings ---
+
+Department Salary Rank =
+IF (
+    HASONEVALUE ( employees[Department] ),
+    RANKX (
+        ALL ( employees[Department] ),
+        [Average Salary],
+        ,
+        DESC,
+        SKIP
+    )
+)
+
+Department Hiring Rank =
+IF (
+    HASONEVALUE ( employees[Department] ),
+    RANKX (
+        ALL ( employees[Department] ),
+        [Total Hires],
+        ,
+        DESC,
+        DENSE
+    )
+)
+
+Employee Salary Rank in Dept =
+IF (
+    HASONEVALUE ( employees[Employee_ID] ),
+    RANKX (
+        ALLEXCEPT ( employees, employees[Department] ),
+        CALCULATE ( MAX ( employees[Salary] ) ),
+        ,
+        DESC,
+        DENSE
+    )
+)
